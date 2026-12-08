@@ -4,36 +4,32 @@ import sys
 import unicodedata
 from copy import deepcopy
 
-# Global variables
-content = [""]  # List of lines
-line_cursor = 0  # Current line index
-row_cursor = 0  # Current character position
-preferred_col = 0  # Desired column, kept when moving up/down over short lines
-show_row_cursor = True  # Draw the block cursor (like vim's normal mode)
-show_line_cursor = False  # Highlight the whole current line (cursorline)
-scroll_top = 0  # First buffer line shown on screen
-undo_stack = []  # Undo history
-last_command = None  # Last editing command
-last_text = None  # Last text used
-copied_lines = None  # Copied content
-current_file = None  # Path of the file being edited
-saved_text = ""  # Snapshot of content as last saved/loaded (for dirty check)
-quit_pending = False  # True after the first "q" with unsaved changes
+content = [""]  
+line_cursor = 0  
+row_cursor = 0  
+preferred_col = 0  
+show_row_cursor = True  
+show_line_cursor = False  
+scroll_top = 0  
+undo_stack = []  
+last_command = None  
+last_text = None  
+copied_lines = None  
+current_file = None  
+saved_text = ""  
+quit_pending = False 
 
 
-# Only these commands change the document and should create an undo point
-MODIFYING_COMMANDS = {'i', 'a', 'x', 'dw', 'p', 'P', 'dd', 'o', 'O'}
-MAX_UNDO = 100  # Cap the undo history
+MODIFYING_COMMANDS = {'i', 'a', 'x', 'dw', 'p', 'P', 'dd', 'o', 'O'} #这些命令才undo
+MAX_UNDO = 100  
 
-# ANSI escape sequences
-CURSOR_ON = "\033[7m"  # reverse video: the vim-like block cursor
+CURSOR_ON = "\033[7m"  
 CURSOR_OFF = "\033[27m"
-STATUS_BG = "\033[7m"  # reverse video status line
-CURSORLINE_BG = "\033[100m"  # subtle background for the current line
+STATUS_BG = "\033[7m"  
+CURSORLINE_BG = "\033[100m"  
 RESET = "\033[0m"
 
 def save_state():
-    """Save current state for undo"""
     undo_stack.append({
         'content': deepcopy(content),
         'line_cursor': line_cursor,
@@ -42,12 +38,10 @@ def save_state():
         'show_row_cursor': show_row_cursor,
         'show_line_cursor': show_line_cursor
     })
-    # Drop the oldest snapshot when the history is full
     if len(undo_stack) > MAX_UNDO:
         undo_stack.pop(0)
 
 def undo():
-    """Undo last change"""
     global content, line_cursor, row_cursor, preferred_col
     global show_row_cursor, show_line_cursor
     if not undo_stack:
@@ -62,47 +56,40 @@ def undo():
     show_line_cursor = state['show_line_cursor']
 
 def move_cursor_left():
-    """Move cursor left"""
     global row_cursor, preferred_col
     if row_cursor > 0:
         row_cursor -= 1
     preferred_col = row_cursor
 
 def move_cursor_right():
-    """Move cursor right"""
     global row_cursor, preferred_col
     if row_cursor < len(content[line_cursor]):
         row_cursor += 1
     preferred_col = row_cursor
 
 def move_cursor_up():
-    """Move cursor up, restoring the desired column"""
     global line_cursor, row_cursor
     if line_cursor > 0:
         line_cursor -= 1
         row_cursor = min(preferred_col, len(content[line_cursor]))
 
 def move_cursor_down():
-    """Move cursor down, restoring the desired column"""
     global line_cursor, row_cursor
     if line_cursor < len(content) - 1:
         line_cursor += 1
         row_cursor = min(preferred_col, len(content[line_cursor]))
 
 def move_to_line_start():
-    """Move to start of line"""
     global row_cursor, preferred_col
     row_cursor = 0
     preferred_col = 0
 
 def move_to_line_end():
-    """Move to end of line"""
     global row_cursor, preferred_col
     row_cursor = len(content[line_cursor])
     preferred_col = row_cursor
 
 def find_next_word_start(line, pos):
-    """Return the start index of the next word after pos (spaces/tabs aware)"""
     while pos < len(line) and not line[pos].isspace():
         pos += 1
     while pos < len(line) and line[pos].isspace():
@@ -110,23 +97,19 @@ def find_next_word_start(line, pos):
     return pos
 
 def move_to_next_word():
-    """Move to next word start"""
     global row_cursor, preferred_col
     line = content[line_cursor]
     row_cursor = find_next_word_start(line, row_cursor)
     preferred_col = row_cursor
 
 def move_to_prev_word():
-    """Move to previous word start"""
     global row_cursor, preferred_col
     line = content[line_cursor]
     pos = row_cursor - 1
 
-    # Skip whitespace backwards
     while pos >= 0 and line[pos].isspace():
         pos -= 1
 
-    # Skip to start of word
     while pos >= 0 and not line[pos].isspace():
         pos -= 1
 
@@ -134,7 +117,6 @@ def move_to_prev_word():
     preferred_col = row_cursor
 
 def insert_text(text):
-    """Insert text at cursor"""
     global content, row_cursor, preferred_col
     text = text or ""
     line = content[line_cursor]
@@ -143,14 +125,12 @@ def insert_text(text):
     preferred_col = row_cursor
 
 def append_text(text):
-    """Append text after the character under the cursor"""
     global row_cursor
     if row_cursor < len(content[line_cursor]):
         row_cursor += 1
     insert_text(text)
 
 def delete_char():
-    """Delete character at cursor"""
     global content, row_cursor, preferred_col
     line = content[line_cursor]
     if row_cursor < len(line):
@@ -158,7 +138,6 @@ def delete_char():
         preferred_col = row_cursor
 
 def delete_word():
-    """Delete from cursor to the start of the next word"""
     global content, row_cursor, preferred_col
     line = content[line_cursor]
     start = row_cursor
@@ -169,16 +148,13 @@ def delete_word():
         preferred_col = start
 
 def copy_line():
-    """Copy current line"""
     global copied_lines
     copied_lines = content[line_cursor]
 
 def first_non_blank(text):
-    """Index of the first non-whitespace character (0 for blank lines)"""
     return len(text) - len(text.lstrip())
 
 def paste_below():
-    """Paste below the current line, cursor lands on the pasted line"""
     global content, line_cursor, row_cursor, preferred_col
     if copied_lines is not None:
         content.insert(line_cursor + 1, copied_lines)
@@ -187,7 +163,6 @@ def paste_below():
         preferred_col = row_cursor
 
 def paste_above():
-    """Paste above the current line, cursor lands on the pasted line"""
     global content, row_cursor, preferred_col
     if copied_lines is not None:
         content.insert(line_cursor, copied_lines)
@@ -195,7 +170,6 @@ def paste_above():
         preferred_col = row_cursor
 
 def delete_line():
-    """Delete current line"""
     global content, line_cursor, row_cursor, preferred_col
     if len(content) > 1:
         del content[line_cursor]
@@ -208,7 +182,6 @@ def delete_line():
     preferred_col = row_cursor
 
 def insert_empty_below():
-    """Insert empty line below"""
     global content, row_cursor, line_cursor, preferred_col
     content.insert(line_cursor + 1, "")
     line_cursor += 1
@@ -216,18 +189,15 @@ def insert_empty_below():
     preferred_col = 0
 
 def insert_empty_above():
-    """Insert empty line above"""
     global content, row_cursor, preferred_col
     content.insert(line_cursor, "")
     row_cursor = 0
     preferred_col = 0
 
 def is_modified():
-    """True when the buffer differs from what was last saved/loaded"""
     return "\n".join(content) != saved_text
 
 def save_file(path=None):
-    """Write the buffer to disk (W command)"""
     global current_file, saved_text
     target = path or current_file
     if not target:
@@ -245,7 +215,6 @@ def save_file(path=None):
     print(f"已保存 {len(content)} 行到 {os.path.abspath(target)}")
 
 def load_file(path=None):
-    """Read a file into the buffer (E command)"""
     global content, line_cursor, row_cursor, preferred_col
     global current_file, saved_text
     target = path or current_file
@@ -276,11 +245,11 @@ def load_file(path=None):
     print(f"已载入 {os.path.abspath(target)}（{len(content)} 行）")
 
 def repeat_last_command():
-    """Repeat last command"""
     global last_command, last_text
     if last_command:
         execute_command(last_command, last_text)
 
+# UI部分,ai辅助完成
 def term_size():
     """Terminal size as (columns, lines), with a safe fallback"""
     size = shutil.get_terminal_size((80, 24))
@@ -373,12 +342,11 @@ def display_content():
     sys.stdout.flush()
 
 
-help_menu= "Available commands:\n?    - Help menu\n.    - Toggle block cursor\n;    - Toggle cursorline highlight\nh    - Move left\nj    - Move down\nk    - Move up\nl    - Move right\n^    - Line start\n$    - Line end\nw    - Next word\nb    - Previous word\niX   - Insert X\naX   - Append X\nx    - Delete char\ndw   - Delete word\nyy   - Copy line\np    - Paste below\nP    - Paste above\ndd   - Delete line\no    - Insert line below\nO    - Insert line above\nu    - Undo\nr    - Repeat last edit\ns    - Refresh display\nW<file> - Save to file\nE<file> - Load file\nq    - Quit"
+help_menu= "Available commands:\n?    - Help menu\nh    - Move left\nj    - Move down\nk    - Move up\nl    - Move right\n^    - Line start\n$    - Line end\nw    - Next word\nb    - Previous word\niX   - Insert X\naX   - Append X\nx    - Delete char\ndw   - Delete word\nyy   - Copy line\np    - Paste below\nP    - Paste above\ndd   - Delete line\no    - Insert line below\nO    - Insert line above\nu    - Undo\nr    - Repeat last edit\ns    - Refresh display\nW<file> - Save to file\nE<file> - Load file\nq    - Quit"
 
 def display_help():
-    """Full-screen help page (like vim's :help); press q to go back"""
     lines = help_menu.split("\n")
-    top = 0  # first visible help line
+    top = 0  
 
     while True:
         width, height = term_size()
@@ -425,13 +393,10 @@ def display_help():
 
 
 def execute_command(cmd, text=None):
-    """Execute given command"""
     global last_command, last_text, show_row_cursor, show_line_cursor, quit_pending
 
     if cmd != 'q':
         quit_pending = False
-
-    # Only document-changing commands create an undo point
     if cmd in MODIFYING_COMMANDS:
         save_state()
 
@@ -489,7 +454,7 @@ def execute_command(cmd, text=None):
     elif cmd == 'r':
         repeat_last_command()
     elif cmd == 's':
-        pass  # the main loop redraws the buffer after every command
+        pass  
     elif cmd == 'W':
         save_file(text)
     elif cmd == 'E':
@@ -506,22 +471,17 @@ def execute_command(cmd, text=None):
 
 
 def main():
-    """Main program loop"""
     try:
         sys.stdout.reconfigure(errors="replace")
     except (AttributeError, ValueError):
         pass
 
-    # Optionally load a file given on the command line
     if len(sys.argv) > 1:
         load_file(sys.argv[1])
 
-    # Steady block cursor, just like vim's normal mode
     sys.stdout.write("\033[2 q")
     try:
         while True:
-            # Full-screen redraw; this also prints the "> " prompt and
-            # leaves the terminal cursor blinking on the command line
             display_content()
 
             try:
@@ -532,7 +492,6 @@ def main():
             if not raw.strip():
                 continue
 
-            # Parse command: i/a keep the text verbatim, W/E take a filename
             if raw[0] in ('i', 'a'):
                 cmd, text = raw[0], raw[1:]
             elif raw[0] in ('W', 'E'):
@@ -548,7 +507,6 @@ def main():
     except (EOFError, KeyboardInterrupt):
         pass
     finally:
-        # Restore the default cursor shape/visibility and move below the canvas
         sys.stdout.write("\033[0 q\033[?25h\n")
         sys.stdout.flush()
 
